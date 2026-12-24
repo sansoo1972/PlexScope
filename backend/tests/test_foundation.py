@@ -18,7 +18,7 @@ def settings():
 
 def test_health_is_independent_of_plex(settings):
     with TestClient(create_app(settings), base_url="http://localhost") as client:
-        assert client.get('/api/health').json() == {'status': 'ok', 'version': '0.1.0'}
+        assert client.get('/api/health').json() == {'status': 'ok', 'version': '0.2.0'}
         data = client.get('/api/dashboard').json()
         assert data['connection']['status'] == 'unconfigured'
         assert data['host']['cpu_percent'] is None

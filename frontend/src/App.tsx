@@ -1,5 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { fetchSnapshot } from './api';
+import { usePolling } from './usePolling';
+import PollingControl from './PollingControl';
+import { millisecondsUntilPoll } from './polling';
+import { useLiveResources } from './useLiveResources';
 import type { Snapshot } from './api';
 import Stat from './Stat';
 import {
@@ -8,6 +12,7 @@ import {
   PlexResourceStats,
 } from './ResourceMetrics';
 
+const ResourceHistory = lazy(() => import('./ResourceHistory'));
 const DemoChart = lazy(() => import('./DemoChart'));
 const demoSessions = [
   {
@@ -65,6 +70,9 @@ export default function App() {
       return 'dark';
     }
   });
+  const polling = usePolling();
+  const loaded = useRef(false);
+  const previousRefresh = useRef(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState(false);
   const [demo, setDemo] = useState(false);
@@ -87,29 +95,38 @@ export default function App() {
       const cancel = () => request.abort();
       controller.signal.addEventListener('abort', cancel);
       deadline = setTimeout(cancel, 35000);
-      let delay = 15000;
+
       try {
         const next = await fetchSnapshot(request.signal);
         if (!controller.signal.aborted) {
           setSnapshot(next);
           setError(false);
-          delay = next.poll_seconds * 1000;
+          loaded.current = true;
         }
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
         clearTimeout(deadline);
         controller.signal.removeEventListener('abort', cancel);
-        if (!controller.signal.aborted) timer = setTimeout(poll, delay);
+        if (!controller.signal.aborted)
+          timer = setTimeout(poll, millisecondsUntilPoll(polling.interval));
       }
     }
-    void poll();
+    const forced = previousRefresh.current !== refresh;
+    previousRefresh.current = refresh;
+    if (!loaded.current || forced) void poll();
+    else timer = setTimeout(poll, millisecondsUntilPoll(polling.interval));
     return () => {
       controller.abort();
       clearTimeout(timer);
       clearTimeout(deadline);
     };
-  }, [refresh]);
+  }, [refresh, polling.interval]);
+  const resources = useLiveResources();
+  useEffect(() => {
+    const seconds = resources.state?.sample_seconds;
+    if (seconds) polling.accept(seconds);
+  }, [resources.state?.sample_seconds, polling.accept]);
   const connection = snapshot?.connection;
   const online = !error && connection?.status === 'online';
   const status = error
@@ -120,7 +137,13 @@ export default function App() {
         ? 'Setup required'
         : (connection?.status ?? 'Connecting');
   const host = !error ? snapshot?.host : undefined;
-  const plexResources = !error ? snapshot?.plex_process : undefined;
+  const plexResources = resources.state
+    ? resources.stale
+      ? undefined
+      : resources.state.metrics
+    : !error
+      ? snapshot?.plex_process
+      : undefined;
   const live = online ? snapshot : null;
   const sessionsAvailable = live?.sessions.status === 'available';
   const librariesComplete =
@@ -192,7 +215,7 @@ export default function App() {
           <span className="local-icon">⌂</span>
           <div>
             <strong>Local workspace</strong>
-            <small>Read-only · v0.1.0</small>
+            <small>Read-only · v0.2.0</small>
           </div>
         </div>
       </aside>
@@ -202,6 +225,11 @@ export default function App() {
             Workspace <span>/</span> <strong>{tab}</strong>
           </div>
           <div className="header-actions">
+            <PollingControl
+              interval={polling.interval}
+              save={polling.save}
+              disabled={polling.loading || polling.saving}
+            />
             <span className="local-tag">LOCAL INSTANCE</span>
             <button
               className="icon-button"
@@ -213,6 +241,11 @@ export default function App() {
           </div>
         </header>
         <div className="content">
+          {polling.error && (
+            <p role="status" className="polling-feedback">
+              {polling.error}
+            </p>
+          )}
           <div className="page-heading">
             <div>
               <div className="eyebrow">SERVER INTELLIGENCE</div>
@@ -264,6 +297,11 @@ export default function App() {
               Preview demo
             </label>
           </div>
+          {(tab === 'Overview' || tab === 'System') && (
+            <Suspense fallback={<p>Loading resource history…</p>}>
+              <ResourceHistory {...resources} />
+            </Suspense>
+          )}
           {tab === 'System' ? (
             <>
               <PlexResources metrics={plexResources} />
@@ -504,7 +542,7 @@ export default function App() {
               {snapshot
                 ? `Last check ${new Date(snapshot.collected_at).toLocaleTimeString()}${error ? ' · stale' : ''}`
                 : 'Waiting for first check'}{' '}
-              · PlexScope 0.1.0
+              · PlexScope 0.2.0
             </span>
           </footer>
         </div>

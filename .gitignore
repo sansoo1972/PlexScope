@@ -27,3 +27,6 @@ env/
 venv/
 .envrc
 .direnv/
+
+# Local resource history and runtime data
+data/

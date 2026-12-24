@@ -1037,3 +1037,123 @@ footer .status-dot {
 .footer-credit a:hover {
   text-decoration: underline;
 }
+
+.resource-history {
+  padding: 22px;
+  margin-bottom: 20px;
+}
+.resource-history .section-heading label {
+  color: var(--muted);
+  font-size: 10px;
+}
+.resource-history select {
+  margin-left: 8px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.resource-history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 20px;
+}
+.history-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+.history-value strong {
+  font-size: 22px;
+  color: var(--text);
+  font-weight: 500;
+}
+.resource-line-chart {
+  height: 190px;
+  width: 100%;
+}
+.history-caption,
+.history-empty {
+  font-size: 10px;
+  margin-top: 12px;
+}
+.history-warning {
+  color: var(--accent);
+  font-size: 11px;
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  .resource-history-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .resource-history {
+    padding: 16px;
+  }
+  .resource-history .section-heading {
+    flex-wrap: wrap;
+  }
+}
+
+.history-tooltip {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.history-tooltip p {
+  font-size: 10px;
+}
+
+.polling-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.polling-control select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px;
+  font-size: 11px;
+  max-width: 180px;
+}
+.polling-feedback {
+  color: var(--accent);
+  margin-bottom: 14px;
+  font-size: 11px;
+}
+@media (max-width: 800px) {
+  .header-actions {
+    gap: 10px;
+  }
+  .polling-control {
+    font-size: 0;
+    gap: 0;
+  }
+  .polling-control select {
+    max-width: 160px;
+  }
+}
+@media (max-width: 480px) {
+  .topbar {
+    height: auto;
+    min-height: 54px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .polling-control select {
+    max-width: 150px;
+  }
+}

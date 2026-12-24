@@ -82,3 +82,37 @@ class Snapshot(BaseModel):
     sessions: Collection[Playback]
     libraries: Collection[LibrarySummary]
     recent: Collection[RecentMedia]
+
+
+class ResourceSample(BaseModel):
+    source: Literal["plexscope", "plex_statistics"] = "plexscope"
+    interval_seconds: float = Field(default=2, ge=1)
+    timestamp: datetime
+    server_id: str | None = None
+    status: Literal["available", "partial", "disabled", "unavailable"]
+    cpu_percent: float | None = Field(default=None, ge=0, le=100)
+    memory_bytes: int | None = Field(default=None, ge=0)
+    memory_percent: float | None = Field(default=None, ge=0)
+    memory_basis: Literal["private_uss", "resident_rss", "plex_reported_percent"] | None = None
+    process_count: int | None = Field(default=None, ge=1)
+
+
+class ResourceState(BaseModel):
+    history_revision: int = 0
+    latest: ResourceSample | None
+    metrics: PlexProcessMetrics
+    sample_seconds: float
+    storage_available: bool
+
+
+class ResourceHistory(BaseModel):
+    backfill_status: Literal["pending", "available", "unavailable"] = "pending"
+    backfill_message: str = "Checking existing Plex resource statistics."
+    storage_available: bool = True
+    points: list[ResourceSample]
+    window_seconds: int
+    bucket_seconds: float
+    sample_seconds: float
+    retention_days: int
+    first_recorded_at: datetime | None
+    server_id: str | None
