@@ -4,7 +4,7 @@
 
 PlexScope is a self-hosted monitoring dashboard for Plex Media Server. See server connectivity, active streams, your library collection and the resources **Plex itself** is using, from an original graphite-and-amber interface with dark and light themes.
 
-Created by **SanSooo1972**. Release details are in the [changelog](CHANGELOG.md) and [0.1.0 release notes](docs/releases/0.1.0.md).
+Created by **[SanSooo1972](https://github.com/sansoo1972/PlexScope)**. Release details are in the [changelog](CHANGELOG.md) and [0.1.0 release notes](docs/releases/0.1.0.md).
 
 ## What is included
 
@@ -37,9 +37,11 @@ Native ARM64/x86-64 compatibility depends on dependency availability for the cho
 
 ## Quick start: macOS and Linux
 
-Clone this repository, enter its project directory, then run:
+Clone this repository and install the dependencies:
 
 ```sh
+git clone https://github.com/sansoo1972/PlexScope.git
+cd PlexScope
 python3.14 -m venv .venv-dev
 .venv-dev/bin/python -m pip install -e '.[dev]'
 cp .env.example .env

@@ -493,7 +493,7 @@ export default function App() {
             <span className="footer-credit">
               Created by{' '}
               <a
-                href="https://github.com/SanSooo1972/PlexScope"
+                href="https://github.com/sansoo1972/PlexScope"
                 target="_blank"
                 rel="noopener noreferrer"
               >

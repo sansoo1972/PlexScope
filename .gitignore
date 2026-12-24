@@ -21,3 +21,9 @@ coverage/
 
 # Local editor workspace settings
 *.code-workspace
+
+# Additional local environments and environment loaders
+env/
+venv/
+.envrc
+.direnv/
