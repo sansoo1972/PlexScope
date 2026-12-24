@@ -1,0 +1,319 @@
+# PlexScope
+
+**Version 0.1.0 · Initial read-only release**
+
+PlexScope is a self-hosted monitoring dashboard for Plex Media Server. See server connectivity, active streams, your library collection and the resources **Plex itself** is using, from an original graphite-and-amber interface with dark and light themes.
+
+Created by **SanSooo1972**. Release details are in the [changelog](CHANGELOG.md) and [0.1.0 release notes](docs/releases/0.1.0.md).
+
+## What is included
+
+- Authenticated, read-only connection to one configured Plex Media Server.
+- Server name, machine identity, version and explicit connectivity states.
+- Active playback sessions: title, user, player, playback state and progress.
+- Direct Play, Direct Stream and Transcoding indicators when Plex provides enough information; unknown decisions remain unknown.
+- Library summaries and counts, plus recently added metadata from across your libraries.
+- **Plex-only CPU and RAM:** the local Plex Media Server process and its observed child processes, including transcoders and scanners.
+- Optional whole-machine CPU, RAM, root-disk usage and cumulative network counters, presented separately as smaller context.
+- Configurable automatic refresh, graceful offline states and missing-data indicators.
+- Responsive desktop, tablet and mobile layouts; persistent dark/light theme selection.
+- An opt-in demo preview with fictional media, sessions and a sample historical chart. Demonstration content is labeled.
+- A single local launcher: `python3 local_app.py`.
+
+**Not implemented in 0.1.0:** authenticated media artwork, historical storage/playback analytics, SQLite persistence, WebSocket delivery, application login, multi-server support, management operations and Docker packaging. Media covers are original placeholders; the historical chart is demo-only.
+
+## Requirements
+
+| Component | Requirement |
+| --- | --- |
+| Python | 3.11–3.14; Python 3.14 is recommended |
+| Node.js | 22.12+, 24.x or 26+ as supported by the frontend toolchain; Node 24 is recommended |
+| Package managers | Python `pip` in a virtual environment, and npm |
+| Plex | A reachable Plex Media Server and a token authorized to read it |
+| Operating system | Validated on macOS ARM64; Linux/Windows instructions are provided but have not been fully validated |
+| Process monitoring | PlexScope must run on the Plex host and be able to read Plex process counters |
+
+Native ARM64/x86-64 compatibility depends on dependency availability for the chosen Python and operating system. Python 3.15 is currently excluded from the supported range. Installation needs package-registry access; normal operation requires no mandatory cloud service.
+
+## Quick start: macOS and Linux
+
+Clone this repository, enter its project directory, then run:
+
+```sh
+python3.14 -m venv .venv-dev
+.venv-dev/bin/python -m pip install -e '.[dev]'
+cp .env.example .env
+cd frontend
+npm ci
+cd ..
+```
+
+If another supported Python is installed, substitute its executable for `python3.14`. No system-wide Python packages are required.
+
+Edit the project-root `.env` file. For Plex running on this same machine:
+
+```dotenv
+# PlexScope's browser/dashboard port:
+PLEXSCOPE_PORT=8000
+
+# Plex Media Server's address and port:
+PLEXSCOPE_PLEX_URL=http://127.0.0.1:32400
+PLEXSCOPE_PLEX_TOKEN=replace_with_your_own_token
+```
+
+The token above is a placeholder. Keep your actual token in `.env`, which Git ignores. [Plex explains how to find your authentication token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). Never put a token in frontend source, a browser URL or a `VITE_*` environment variable.
+
+Start PlexScope:
+
+```sh
+python3 local_app.py
+```
+
+The launcher builds the frontend, starts the backend on **http://127.0.0.1:8000** by default, and opens your browser after the server starts. **Keep the terminal running.** Stop the app with **Ctrl+C**.
+
+If your system Python is unsupported or lacks backend dependencies, the launcher uses the prepared project-local `.venv-dev`. You can select it explicitly:
+
+```sh
+.venv-dev/bin/python local_app.py
+```
+
+A Plex token is not required to launch the setup state or explore the opt-in demo preview. Leave **Preview demo** unchecked when viewing live data.
+
+## Quick start: Windows PowerShell
+
+From the project directory, with Python 3.14 and Node installed:
+
+```powershell
+py -3.14 -m venv .venv-dev
+.\.venv-dev\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+Set-Location frontend
+npm ci
+Set-Location ..
+```
+
+Edit `.env` as described above, then run:
+
+```powershell
+.\.venv-dev\Scripts\python.exe local_app.py
+```
+
+Using the explicit virtual-environment executable avoids requiring a PowerShell activation-policy change. Windows support is intended but not yet fully tested.
+
+## Launcher options
+
+```sh
+python3 local_app.py --port 8080       # Override the dashboard port in .env
+python3 local_app.py --skip-build      # Reuse the existing frontend/dist build
+python3 local_app.py --no-browser      # Serve without opening a browser
+python3 local_app.py --test            # Run pytest, Vitest and the production build; exit
+python3 local_app.py --help
+```
+
+The normal launch rebuilds the frontend so source changes appear after restarting. `--skip-build` is faster, but requires an existing build and will not compile new frontend changes. The launcher does not install dependencies automatically.
+
+**Two separate ports:** `PLEXSCOPE_PORT` is PlexScope's dashboard port. The port in `PLEXSCOPE_PLEX_URL` belongs to Plex Media Server, normally **32400**. Changing the Plex destination does not change the dashboard address.
+
+## Configuration reference
+
+Copy `.env.example` to `.env` in the project root. Configuration loads from that exact location, even when the launcher is invoked from another working directory. Environment variables take precedence over `.env`. Restart after changing settings.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PLEXSCOPE_PORT` | `8000` | Dashboard port used by `local_app.py`; 1–65535; `--port` overrides it |
+| `PLEXSCOPE_PLEX_URL` | `http://127.0.0.1:32400` | Plex HTTP(S) origin; no embedded credentials, path, query or fragment |
+| `PLEXSCOPE_PLEX_TOKEN` | empty | Server-side Plex secret; empty means unconfigured |
+| `PLEXSCOPE_POLL_SECONDS` | `15` | Shared snapshot cache and browser refresh interval; 5–300 seconds |
+| `PLEXSCOPE_PLEX_TIMEOUT_SECONDS` | `5` | Individual Plex request timeout; 1–30 seconds |
+| `PLEXSCOPE_COLLECT_PLEX_METRICS` | `true` | Enable local Plex process CPU/RAM collection |
+| `PLEXSCOPE_PLEX_PROCESS_PID` | unset | Select the Plex server root PID when multiple local server processes exist |
+| `PLEXSCOPE_COLLECT_HOST_METRICS` | `false` | Enable separate whole-machine CPU/RAM/disk/network context |
+
+When Plex runs on another machine, set `PLEXSCOPE_PLEX_URL` to that server's reachable address. Sessions and library data can still be collected, but local process counters cannot describe the remote server. Prefer HTTPS when connecting across machines; HTTP does not encrypt tokens in transit.
+
+## Understanding the measurements
+
+### Plex CPU
+
+The primary **Plex CPU** card includes only an identified local Plex Media Server root and its observed descendants. Unrelated applications, PlexScope and Plexamp are excluded.
+
+CPU is normalized to **0–100% across all logical cores**. For example, on a machine with 12 logical cores, one fully busy core is approximately 8.3%; all twelve fully busy with Plex is 100%. This differs from process tools that allow a maximum of `core count × 100%`.
+
+Each refresh uses a shared 0.2-second sample after priming the selected process counters. It is a short snapshot, not an average over the entire polling interval. It measures CPU time rather than frequency-weighted processing capacity; performance and efficiency cores are not weighted differently.
+
+### Plex RAM
+
+The primary **Plex RAM** card shows a byte total plus its percentage of total physical RAM. The basis is labeled:
+
+- **Private USS:** used when every selected Plex process permits a private-memory measurement. Shared pages are excluded.
+- **Resident RSS:** fallback used for the entire tree when complete USS measurements are unavailable. Shared pages may be counted more than once across processes. This is not macOS Activity Monitor's memory-footprint calculation; summed RSS can exceed physical RAM in extreme shared-memory cases.
+
+USS and RSS are never mixed in one total. On some macOS installations, private-memory reads are restricted even though standard CPU/RSS counters are available. PlexScope uses the labeled RSS fallback without requesting elevated/root permissions.
+
+If a required process disappears, a PID is reused, or counters cannot be read, the affected total is unavailable rather than a partial sum presented as complete. CPU and memory can have independent availability. New or very short-lived workers can fall between samples; detached workers outside the identified process tree are not attributed.
+
+### Whole-machine context
+
+The smaller **Whole machine** strip is separate from the Plex cards and includes all applications on the PlexScope host. Enable it with:
+
+```dotenv
+PLEXSCOPE_COLLECT_HOST_METRICS=true
+```
+
+Under **System**, expandable details show root-volume space usage and cumulative host network bytes since boot. These are machine-wide values, not Plex library storage, disk I/O, Plex bandwidth or network rates. Resource history is not persisted in this release.
+
+### Local process attribution
+
+Process metrics require a successful Plex connection and a recognized local server URL: localhost, loopback, a local interface IP or the machine hostname. For a custom hostname that cannot be recognized as local, use the local server address. Remote and container-hidden processes remain unavailable.
+
+Discovery reads process names, executable paths and parent PIDs. It does not inspect process command lines or environments. Multiple server roots require `PLEXSCOPE_PLEX_PROCESS_PID`; an unrelated PID is rejected.
+
+### Library and playback data
+
+Library counts use each library's default top-level type: movies count as movies, shows as shows, music as artists. The combined count is not a count of every episode or track. Recently added items are limited to eight per library, merged by added time, then limited to eight overall.
+
+Playback mode uses the transcode session's audio/video decisions. Audio transcoding also makes a session a transcode. Missing decisions remain unknown. Session usernames come from the playback response without an account/cloud lookup.
+
+Collectors have separate available, partial or unavailable states. A connected server can still fail one collector. A measured **0 active streams** means the session query succeeded and returned no streams; a dash means the value was not available.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The command exits with missing-dependency instructions | Create a supported `.venv-dev`, install `.[dev]`, and run `npm ci` in `frontend` |
+| Python 3.15 is selected | Use Python 3.11–3.14 to create `.venv-dev`; the launcher can then switch to it |
+| npm is missing or frontend dependencies are missing | Install a supported Node release, then run `npm ci` in `frontend` |
+| Dashboard uses the wrong port | Set `PLEXSCOPE_PORT`, not the port in `PLEXSCOPE_PLEX_URL`; check environment-variable and CLI overrides |
+| Port is already in use | Stop the old app instance or choose another `PLEXSCOPE_PORT` / `--port` |
+| Setup required | Confirm the project-root `.env` exists and `PLEXSCOPE_PLEX_TOKEN` is set; restart |
+| Unauthorized | Plex rejected the configured token; check the token and its access to that server |
+| Offline | Confirm Plex is running and its configured origin is reachable from the PlexScope host |
+| API unavailable after updating | Restart the backend and reload the browser; do not pair an old API with a new frontend |
+| UI changes do not appear | Restart without `--skip-build`, then reload the page |
+| Plex CPU/RAM is unavailable | Check that Plex is local and connected, the local process is visible, and process collection is enabled |
+| Multiple local Plex servers | Set `PLEXSCOPE_PLEX_PROCESS_PID` to the intended Plex Media Server root; update it after a PID-changing restart |
+| Whole-machine values are unavailable | They are disabled by default; enable `PLEXSCOPE_COLLECT_HOST_METRICS` if wanted |
+| Activity looks fictional | Turn off **Preview demo** |
+| No real covers or historical chart | Authenticated artwork and historical analytics are not implemented yet |
+| Refresh does not immediately change a value | Clients share the configured polling cache; Refresh status does not bypass its interval |
+
+Do not paste tokens, complete `.env` files or raw Plex responses into issue reports. Useful diagnostics include the app version, operating system, connection/collector status and the launcher's non-secret error message.
+
+## Local security boundaries
+
+- Loopback-only startup and a local Host-header allowlist are the defaults. There is no application login yet, including for the read API.
+- LAN exposure needs an authenticated reverse proxy, TLS and an explicit trusted-host configuration. Changing the bind address alone is insufficient. The Vite server is for local development only; direct public internet exposure is out of scope.
+- All Plex operations are read-only. Management actions require authentication, authorization, CSRF protection and audit support before implementation.
+- Tokens stay in server configuration and are never sent to the browser. Protect `.env` with appropriate local filesystem permissions.
+- Git excludes credentials, virtual environments, databases, caches, logs and generated builds. `.env.example` contains placeholders only.
+- Plex origins reject embedded credentials and query strings. Plex redirects are disabled to prevent forwarding credentials to a redirected destination.
+- External responses are normalized into typed public contracts. The frontend performs runtime validation with Zod.
+- Client errors and operational warnings do not include raw Plex exceptions, URLs or payloads. Do not enable verbose upstream HTTP/PlexAPI logging in deployment: those libraries can include token-bearing URLs.
+- API responses use `Cache-Control: no-store`. Missing or stale data is labeled rather than replaced with invented measurements.
+
+## Development and tests
+
+Run all release checks from the root:
+
+```sh
+python3 local_app.py --test
+npm --prefix frontend run format:check
+```
+
+Or run them individually:
+
+```sh
+.venv-dev/bin/python -m pytest
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run format:check
+```
+
+The production build includes TypeScript checking. Tests are offline and use mocked Plex responses. They cover connectivity, secret-safe errors, cache behavior, API validation, launcher options, process-tree selection, CPU normalization, memory accounting and separate host/Plex presentation.
+
+For frontend hot reload, use two terminals:
+
+```sh
+# Terminal 1, project root:
+.venv-dev/bin/python -m uvicorn plexscope.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+```sh
+# Terminal 2, project root:
+npm --prefix frontend run dev
+```
+
+Open **http://127.0.0.1:5173**. Vite proxies `/api` to backend port 8000; this development proxy is fixed independently of the launcher's configurable port.
+
+For a built UI without Vite:
+
+```sh
+npm --prefix frontend run build
+.venv-dev/bin/python local_app.py --skip-build --no-browser
+```
+
+### Read-only HTTP API
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/health` | Application liveness and version, independent of Plex availability |
+| `GET /api/plex/connection` | Cached connection status and allowlisted server identity |
+| `GET /api/dashboard` | Cached sessions, libraries, recent metadata, Plex process resources and optional host context |
+
+Example, substituting your dashboard port if necessary:
+
+```sh
+curl http://127.0.0.1:8000/api/health
+```
+
+A healthy app does not imply a healthy Plex connection. Inspect `connection.status` and each collection's availability separately. “Refresh status” refetches the shared snapshot; it does not bypass the cache.
+
+## Architecture
+
+```text
+local_app.py                 local launcher and test entry point
+backend/
+  plexscope/
+    config.py                validated server-side environment settings
+    models.py                public typed response contracts
+    plex.py                  read-only PlexAPI adapter and collectors
+    process_metrics.py       local Plex process-tree CPU/RAM adapter
+    metrics.py               separate optional whole-machine adapter
+    service.py               synchronized shared polling cache
+    main.py                  FastAPI routes and built frontend serving
+  tests/                     offline backend and launcher tests
+frontend/
+  src/
+    api.ts                   runtime-validated API client
+    App.tsx                  dashboard navigation and update lifecycle
+    ResourceMetrics.tsx      Plex resource views and smaller host context
+    Stat.tsx                 shared metric card
+    DemoChart.tsx            lazily loaded demonstration chart
+    styles.css               original responsive dark/light themes
+    *.test.ts[x]             client contract and presentation tests
+  package-lock.json          pinned frontend dependency graph
+```
+
+FastAPI routes delegate to a service and external adapters. PlexAPI is synchronous, so request work runs in FastAPI's worker thread pool. A lock and a shared cache coalesce browsers into one collection cycle per configured interval. Use one Uvicorn worker for this foundation; multiple workers would have independent caches. Library collection has a ten-second soft budget; an in-flight request can finish after it. This initial collector supports up to 100 libraries.
+
+The stack uses Python/FastAPI/Pydantic/PlexAPI/psutil and React/TypeScript/Vite/Tailwind/Recharts, with Zod validating browser responses. SQLite will be introduced behind a repository layer when historical collection exists; no database file is created now. An ORM, external database, task queue and Redis are unnecessary at this stage. Bounded HTTP polling is implemented; WebSockets remain planned. Python dependency ranges are bounded but not fully locked for deployment.
+
+Integration follows the documented [PlexAPI server](https://python-plexapi.readthedocs.io/en/latest/modules/server.html) and [library](https://python-plexapi.readthedocs.io/en/latest/modules/library.html) methods. Process resource semantics follow [psutil](https://psutil.io/api/). No undocumented Plex HTTP endpoint is hard-coded.
+
+## Release validation and limitations
+
+The 0.1.0 baseline has **60 backend tests and 11 frontend tests**, plus TypeScript checking and a production build. Validation was performed on macOS ARM64 with Python 3.14 and Node 26. The source parses on Python 3.11; full Python/OS/architecture matrix testing is pending.
+
+Read-only integration checks against a local Plex server verified identity, library counts, recently added metadata and separate process/whole-machine resource fields through the frontend schema. No active playback was available during the live check; playback classification is covered by mocked sessions. Automated browser visual/mobile verification remains incomplete. Screenshots are deferred for this release.
+
+The current Python test stack emits an upstream httpx deprecation warning; the tests pass. The Vite build emits upstream Zod annotation warnings; the bundle builds successfully. Neither warning changes the supported feature list.
+
+## Roadmap
+
+| Phase | Planned work |
+| --- | --- |
+| Remaining Phase 1 | Authenticated artwork proxy, WebSocket snapshots, application authentication, reviewed LAN deployment and broader platform testing |
+| Phase 2 | SQLite playback/resource history, user consumption and peak-period analytics, transcoding statistics, format/storage trends and multiple servers |
+| Phase 3 | Authenticated library scans, notifications, maintenance, alerts, exports and Docker packaging |
+
+When contributing, follow [AGENTS.md](AGENTS.md), keep credentials out of fixtures and screenshots, preserve the distinction between Plex-only and whole-machine measurements, and run the checks above. Report only features implemented in the current version as available.

@@ -1,0 +1,38 @@
+# Changelog
+
+Changes are grouped by release. PlexScope uses semantic versioning; 0.1.0 is the initial read-only release.
+
+## 0.1.0 — 2026-12-24
+
+### Added
+
+- FastAPI backend with health, cached Plex connection/identity and dashboard snapshot endpoints.
+- Read-only PlexAPI integration for server identity/version, active playback sessions, library summaries and recently added metadata.
+- Playback state/progress and Direct Play, Direct Stream, Transcoding or Unknown indicators based on available Plex decisions.
+- Independent collector availability and partial-failure handling; unavailable data stays distinct from a measured zero.
+- Local Plex process-tree CPU/RAM collection, including observed transcoders and scanners. CPU is normalized to 0–100% across logical cores.
+- Labeled private USS memory totals where readable, with a complete-tree resident RSS fallback and shared-page disclosure.
+- Local-target checks, process identity/exit handling, permission-safe unavailable states and an optional Plex root PID selector.
+- Optional whole-machine CPU/RAM context in a smaller strip, with machine-wide root disk and cumulative network details under System.
+- Original responsive graphite/amber interface, dark/light themes, clean sidebar navigation and automatic configurable refresh.
+- Opt-in fictional demo media/sessions and a lazily loaded Recharts example; original placeholder covers are labeled.
+- Footer credit “Created by SanSooo1972” linking to the PlexScope repository.
+- `local_app.py` launcher with frontend build, browser opening after successful startup, `.env` dashboard port, CLI port override, no-browser/skip-build options and a test entry point.
+- Detailed installation/configuration instructions for macOS/Linux and Windows, measurement definitions, troubleshooting, architecture and release notes.
+- Offline pytest and Vitest suites: 60 backend tests and 11 frontend tests, with TypeScript/build and formatting commands.
+
+### Security
+
+- Server-side token configuration; no Plex token in frontend API responses.
+- Validated HTTP(S) Plex origins, bounded timeouts, disabled Plex redirects and fixed/redacted error messages.
+- Loopback-only defaults, local Host-header validation, no-store API responses, no-referrer and content-type protections.
+- Git exclusions for credentials, databases, virtual environments, generated builds, caches, logs and local editor workspaces.
+- Process discovery does not read command lines or process environments. No application management actions or privilege elevation.
+
+### Known limitations
+
+- No authenticated artwork proxy; real metadata uses explicitly labeled placeholder covers.
+- No persisted history, SQLite database, live historical charts, WebSocket delivery, multi-server support, application login, management actions or Docker packaging.
+- Plex process metrics require a visible local server process tree. Detached/short-lived workers may not be attributed, and RSS shared pages can be counted more than once.
+- Linux/Windows and the full Python/architecture matrix are not fully validated. Browser visual/mobile verification remains incomplete; screenshots are deferred.
+- Upstream httpx deprecation and Zod annotation warnings remain non-failing.
