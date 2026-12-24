@@ -75,3 +75,40 @@ export async function fetchSnapshot(signal: AbortSignal): Promise<Snapshot> {
   if (!response.ok) throw new Error('Dashboard API unavailable');
   return snapshotSchema.parse(await response.json());
 }
+
+export const resourceSampleSchema = z.object({
+  source: z.enum(['plexscope', 'plex_statistics']).default('plexscope'),
+  interval_seconds: z.number().min(1),
+  timestamp: z.string().datetime(),
+  server_id: z.string().nullable(),
+  status: z.enum(['available', 'partial', 'disabled', 'unavailable']),
+  cpu_percent: percent,
+  memory_bytes: z.number().nonnegative().nullable(),
+  memory_percent: z.number().nonnegative().nullable(),
+  memory_basis: z
+    .enum(['private_uss', 'resident_rss', 'plex_reported_percent'])
+    .nullable(),
+  process_count: z.number().int().positive().nullable(),
+});
+export const resourceStateSchema = z.object({
+  history_revision: z.number().int().nonnegative().default(0),
+  latest: resourceSampleSchema.nullable(),
+  metrics: snapshotSchema.shape.plex_process,
+  sample_seconds: z.number().min(1).max(300),
+  storage_available: z.boolean(),
+});
+export const resourceHistorySchema = z.object({
+  backfill_status: z.enum(['pending', 'available', 'unavailable']),
+  backfill_message: z.string(),
+  storage_available: z.boolean(),
+  points: z.array(resourceSampleSchema),
+  window_seconds: z.number().positive(),
+  bucket_seconds: z.number().positive(),
+  sample_seconds: z.number().positive(),
+  retention_days: z.number().positive(),
+  first_recorded_at: z.string().datetime().nullable(),
+  server_id: z.string().nullable(),
+});
+export type ResourceSample = z.infer<typeof resourceSampleSchema>;
+export type ResourceState = z.infer<typeof resourceStateSchema>;
+export type ResourceHistory = z.infer<typeof resourceHistorySchema>;

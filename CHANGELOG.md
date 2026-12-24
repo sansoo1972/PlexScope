@@ -2,6 +2,18 @@
 
 Changes are grouped by release. PlexScope uses semantic versioning; 0.1.0 is the initial read-only release.
 
+## 0.2.0 — 2026-12-24
+
+### Added
+
+- App-wide polling selector with a one-minute default aligned to `:00`, clock-aligned faster/slower choices, atomic local preference persistence and immediate schedule propagation between connected browsers. Settings changes preserve credentials and take effect on the next boundary.
+- Automatic backfill from documented Plex resource statistics, source-labeled CPU/RAM percentages, deduplicated imports, and a non-destructive SQLite schema migration. Historical RAM percentages remain distinct from locally measured byte totals.
+- Live Plex CPU/RAM line graphs on Overview and System with 5-minute, 15-minute, 1-hour and 24-hour ranges (issue #1).
+- One browser-independent background resource sampler, a separate identity checker and same-origin WebSocket streaming with client reconnect/polling fallback.
+- Versioned SQLite resource history, configurable cadence/retention, bounded live buffering and server-scoped downsampled history queries.
+- Honest gaps for unreadable samples, downtime and memory-basis changes; timestamp/value tooltips, retained coverage and explicit in-memory/storage-failure states.
+- Regression coverage for persistence/restarts, retention, downsampling, WebSocket origin/reconnect behavior, graph contracts and background sampling without a browser.
+
 ## 0.1.0 — 2026-12-24
 
 ### Added
