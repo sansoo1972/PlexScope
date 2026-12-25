@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import asyncio
 import logging
 import sqlite3
+import re
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -71,6 +72,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/dashboard", response_model=Snapshot)
     def dashboard() -> Snapshot:
         return service.snapshot()
+
+    @app.get("/api/artwork/{rating_key}")
+    def artwork(rating_key: str) -> Response:
+        if not re.fullmatch(r"[0-9]{1,20}", rating_key):
+            raise HTTPException(status_code=404, detail="Artwork is unavailable.")
+        snapshot = service.snapshot()
+        item = next((entry for entry in snapshot.recent.items if entry.id == rating_key), None)
+        if snapshot.connection.status != "online" or item is None or not item.artwork_available:
+            raise HTTPException(status_code=404, detail="Artwork is unavailable.")
+        result = service.gateway.artwork(rating_key)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Artwork is unavailable.")
+        image, media_type = result
+        return Response(content=image, media_type=media_type, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/settings/polling", response_model=PollingStatus)
     def polling_status() -> PollingStatus:

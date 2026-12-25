@@ -6,6 +6,7 @@ Changes are grouped by release. PlexScope uses semantic versioning; 0.1.0 is the
 
 ### Added
 
+- Current Plex artwork on recent movie/series/season cards through a bounded server-side proxy, displayed in portrait 2:3 frames without cropping; read-only, title/year/type-aware provider link-outs for MoviePosterDB and The Poster Database (issue #2).
 - App-wide polling selector with a one-minute default aligned to `:00`, clock-aligned faster/slower choices, atomic local preference persistence and immediate schedule propagation between connected browsers. Settings changes preserve credentials and take effect on the next boundary.
 - Automatic backfill from documented Plex resource statistics, source-labeled CPU/RAM percentages, deduplicated imports, and a non-destructive SQLite schema migration. Historical RAM percentages remain distinct from locally measured byte totals.
 - Live Plex CPU/RAM line graphs on Overview and System with 5-minute, 15-minute, 1-hour and 24-hour ranges (issue #1).

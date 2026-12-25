@@ -13,6 +13,8 @@ Created by **[SanSooo1972](https://github.com/sansoo1972/PlexScope)**. Release d
 - Active playback sessions: title, user, player, playback state and progress.
 - Direct Play, Direct Stream and Transcoding indicators when Plex provides enough information; unknown decisions remain unknown.
 - Library summaries and counts, plus recently added metadata from across your libraries.
+- Current Plex poster artwork for recently added movies, series and seasons, displayed in portrait cards without cropping and delivered through a bounded same-origin proxy that keeps the Plex token server-side.
+- Read-only artwork lookup links with title, year and media type context for manual searches on MoviePosterDB and The Poster Database.
 - **Plex-only CPU and RAM:** the local Plex Media Server process and its observed child processes, including transcoders and scanners.
 - Optional whole-machine CPU, RAM, root-disk usage and cumulative network counters, presented separately as smaller context.
 - Configurable automatic refresh, graceful offline states and missing-data indicators.
@@ -21,7 +23,7 @@ Created by **[SanSooo1972](https://github.com/sansoo1972/PlexScope)**. Release d
 - An opt-in demo preview with fictional media, sessions and a sample historical chart. Demonstration content is labeled.
 - A single local launcher: `python3 local_app.py`.
 
-**Still planned:** authenticated media artwork, playback/storage analytics, application login, multi-server support, management operations and Docker packaging. Resource history and resource WebSockets are included in 0.2.0; published 0.1.0 did not include them. Media covers are original placeholders; the historical chart is demo-only.
+**Still planned:** authenticated application login, multi-server support, playback/storage analytics, management operations and Docker packaging. Resource history and resource WebSockets are included in 0.2.0; published 0.1.0 did not include them. The demo preview uses original placeholder covers; the historical chart is demo-only.
 
 ## Requirements
 
@@ -180,6 +182,12 @@ Discovery reads process names, executable paths and parent PIDs. It does not ins
 Library counts use each library's default top-level type: movies count as movies, shows as shows, music as artists. The combined count is not a count of every episode or track. Recently added items are limited to eight per library, merged by added time, then limited to eight overall.
 
 Playback mode uses the transcode session's audio/video decisions. Audio transcoding also makes a session a transcode. Missing decisions remain unknown. Session usernames come from the playback response without an account/cloud lookup.
+
+### Artwork lookup
+
+Recently added movie, series and season cards show the artwork selected in Plex when Plex provides a valid poster path. Poster cards use a 2:3 portrait frame and fit the complete image inside it, preserving the full poster even when its proportions differ. Images are fetched by a same-origin endpoint that accepts only recently listed Plex rating keys, validates the Plex metadata thumb path, disables redirects, restricts image types and caps responses at 5 MiB. Plex tokens and Plex URLs are never returned to the browser. An unavailable poster leaves the title and metadata usable.
+
+**Find artwork** opens manual links to MoviePosterDB and The Poster Database with the exact title, year and movie/series/season context displayed in PlexScope. The providers are optional. MoviePosterDB documents a separate Data API that requires an API key; this app does not call it. No public TPDb search API was verified, so PlexScope does not scrape either provider or claim to show search results. External artwork is not previewed, downloaded, cached or applied to Plex. Season link-outs are available when Plex exposes a recently added season item; provider season coverage can vary.
 
 Collectors have separate available, partial or unavailable states. A connected server can still fail one collector. A measured **0 active streams** means the session query succeeded and returned no streams; a dash means the value was not available.
 
