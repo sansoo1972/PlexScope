@@ -73,3 +73,25 @@ def test_invalid_external_identity(monkeypatch):
 def test_reject_unknown_host(settings):
     with TestClient(create_app(settings), base_url="http://localhost") as client:
         assert client.get('/api/health', headers={'host': 'untrusted.example'}).status_code == 400
+
+
+def test_artwork_proxy_requires_recent_allowlisted_item(settings):
+    from types import SimpleNamespace
+
+    app = create_app(settings)
+    service = app.state.service
+    service.snapshot = Mock(return_value=SimpleNamespace(
+        connection=SimpleNamespace(status='online'),
+        recent=SimpleNamespace(items=[SimpleNamespace(id='123', artwork_available=True)]),
+    ))
+    service.gateway.artwork = Mock(return_value=(b'poster-bytes', 'image/jpeg'))
+    with TestClient(app, base_url='http://localhost') as client:
+        response = client.get('/api/artwork/123')
+        assert response.status_code == 200
+        assert response.content == b'poster-bytes'
+        assert response.headers['content-type'] == 'image/jpeg'
+        assert response.headers['cache-control'] == 'no-store'
+        assert 'token' not in response.text.lower()
+        assert client.get('/api/artwork/999').status_code == 404
+        assert client.get('/api/artwork/not-a-key').status_code == 404
+    service.gateway.artwork.assert_called_once_with('123')

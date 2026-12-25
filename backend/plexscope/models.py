@@ -64,6 +64,9 @@ class RecentMedia(BaseModel):
     type: str = Field(max_length=64)
     year: int | None = Field(default=None, ge=1800, le=3000)
     added_at: datetime | None = None
+    artwork_available: bool = False
+    season_number: int | None = Field(default=None, ge=0, le=1000)
+    external_ids: dict[str, str] = Field(default_factory=dict)
 
 
 class PlexData(BaseModel):

@@ -23,6 +23,9 @@ const recent = z.object({
   type: z.string(),
   year: z.number().int().nullable(),
   added_at: z.string().datetime().nullable(),
+  artwork_available: z.boolean(),
+  season_number: z.number().int().nullable(),
+  external_ids: z.record(z.string(), z.string()),
 });
 function collection<T extends z.ZodType>(item: T) {
   return z.object({

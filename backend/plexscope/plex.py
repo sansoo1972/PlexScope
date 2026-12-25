@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any
 from datetime import datetime, timezone
 from time import monotonic
@@ -12,6 +13,10 @@ from .config import Settings
 from .models import Collection, Connection, LibrarySummary, Playback, PlexData, RecentMedia, ResourceSample
 
 logger = logging.getLogger("plexscope")
+_RATING_KEY = re.compile(r"^[0-9]{1,20}$")
+_ARTWORK_PATH = re.compile(r"^/library/metadata/([0-9]{1,20})/thumb(?:/[0-9]{1,20})?$")
+_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+_MAX_ARTWORK_BYTES = 5 * 1024 * 1024
 
 
 class PlexGateway:
@@ -23,6 +28,58 @@ class PlexGateway:
 
     def collect(self) -> PlexData:
         return self._read(include_collections=True)
+
+    def artwork(self, rating_key: str) -> tuple[bytes, str] | None:
+        """Read one validated Plex poster without returning a tokenized URL."""
+        if not _RATING_KEY.fullmatch(rating_key) or not self.settings.plex_token.get_secret_value().strip():
+            return None
+        try:
+            with Session() as plex_session:
+                plex_session.max_redirects = 0
+                server = PlexServer(
+                    self.settings.plex_url,
+                    token=self.settings.plex_token.get_secret_value(),
+                    timeout=self.settings.plex_timeout_seconds,
+                    session=plex_session,
+                )
+                item = server.fetchItem(int(rating_key))
+                path = getattr(item, "thumb", None)
+                match = _ARTWORK_PATH.fullmatch(path) if isinstance(path, str) else None
+                if not match or match.group(1) != rating_key:
+                    return None
+                image_url = server.url(path, includeToken=True)
+                with Session() as image_session:
+                    image_session.max_redirects = 0
+                    response = image_session.get(
+                        image_url,
+                        timeout=(2, self.settings.plex_timeout_seconds),
+                        allow_redirects=False,
+                        stream=True,
+                        headers={"Accept": "image/jpeg,image/png,image/gif,image/webp"},
+                    )
+                    with response:
+                        if response.status_code != 200:
+                            return None
+                        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                        if content_type not in _ALLOWED_IMAGE_TYPES:
+                            return None
+                        length = response.headers.get("Content-Length")
+                        if length and (not length.isdigit() or int(length) > _MAX_ARTWORK_BYTES):
+                            return None
+                        chunks = []
+                        total = 0
+                        for chunk in response.iter_content(chunk_size=64 * 1024):
+                            if not chunk:
+                                continue
+                            total += len(chunk)
+                            if total > _MAX_ARTWORK_BYTES:
+                                return None
+                            chunks.append(chunk)
+                        return (b"".join(chunks), content_type) if total else None
+        except Exception:
+            # Plex and requests exceptions can contain token-bearing URLs.
+            logger.warning('{"event":"plex_artwork_unavailable"}')
+            return None
 
     def _read(self, include_collections: bool) -> PlexData:
         if not self.settings.plex_token.get_secret_value().strip():
@@ -120,6 +177,9 @@ def collect_libraries(server: Any) -> tuple[Collection[LibrarySummary], Collecti
                 recent.append(RecentMedia(
                     id=str(data["ratingKey"]), title=data["title"], type=data["type"],
                     year=data.get("year"), added_at=added,
+                    artwork_available=valid_artwork_path(data.get("thumb"), str(data["ratingKey"])),
+                    season_number=data.get("index") if data.get("type") == "season" else None,
+                    external_ids=extract_external_ids(getattr(item, "guids", None)),
                 ))
         except Exception:
             recent_errors = True
@@ -130,6 +190,40 @@ def collect_libraries(server: Any) -> tuple[Collection[LibrarySummary], Collecti
         Collection[RecentMedia](status="partial" if recent_errors else "available",
             message="Some recently added metadata is unavailable." if recent_errors else "Recently added items across your libraries.", items=recent[:8]),
     )
+
+
+def valid_artwork_path(path: object, rating_key: str) -> bool:
+    if not isinstance(path, str) or not _RATING_KEY.fullmatch(rating_key):
+        return False
+    match = _ARTWORK_PATH.fullmatch(path)
+    return bool(match and match.group(1) == rating_key)
+
+
+def extract_external_ids(guids: object) -> dict[str, str]:
+    """Return only recognized public catalog identifiers already on the Plex object."""
+    if not isinstance(guids, (list, tuple)):
+        return {}
+    result: dict[str, str] = {}
+    patterns = {
+        "imdb": re.compile(r"tt[0-9]{5,12}", re.IGNORECASE),
+        "tmdb": re.compile(r"[0-9]{1,12}"),
+        "tvdb": re.compile(r"[0-9]{1,12}"),
+    }
+    for guid in guids[:32]:
+        value = guid if isinstance(guid, str) else getattr(guid, "id", None)
+        if not isinstance(value, str) or len(value) > 256:
+            continue
+        lowered = value.lower()
+        for provider, pattern in patterns.items():
+            marker = f"{provider}://"
+            if marker not in lowered:
+                continue
+            candidate = value[lowered.rfind(marker) + len(marker):].rstrip("/").rsplit("/", 1)[-1]
+            match = pattern.fullmatch(candidate)
+            if match:
+                result[provider] = match.group(0)
+                break
+    return result
 
 
 def read_resource_backfill(settings: Settings) -> tuple[str | None, list[ResourceSample], str]:

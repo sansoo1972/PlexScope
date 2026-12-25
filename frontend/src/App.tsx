@@ -37,6 +37,7 @@ const media = [
     title: 'The quiet frontier',
     type: 'MOVIE',
     meta: '2026 · 4K',
+    seasonNumber: null,
     style: 'frontier',
     word: 'FRONTIER',
   },
@@ -44,6 +45,7 @@ const media = [
     title: 'Ocean after dark',
     type: 'SERIES',
     meta: 'Season 1 · 1080p',
+    seasonNumber: null,
     style: 'ocean',
     word: 'OCEAN',
   },
@@ -51,6 +53,7 @@ const media = [
     title: 'A place in the sun',
     type: 'MOVIE',
     meta: '2026 · 1080p',
+    seasonNumber: null,
     style: 'sun',
     word: 'A PLACE\nIN THE SUN',
   },
@@ -58,10 +61,41 @@ const media = [
     title: 'Concrete stories',
     type: 'SERIES',
     meta: 'Season 2 · 4K',
+    seasonNumber: null,
     style: 'city',
     word: 'CONCRETE\nSTORIES',
   },
 ];
+type ArtworkTarget = {
+  title: string;
+  year: number | null;
+  type: string;
+  seasonNumber: number | null;
+  externalIds: Record<string, string>;
+};
+
+function PlexPoster({ src, title }: { src: string; title: string }) {
+  const [available, setAvailable] = useState(true);
+  if (!available)
+    return (
+      <div className="poster artwork poster-unavailable">
+        <span>PLEX ARTWORK</span>
+        <strong>Artwork unavailable</strong>
+      </div>
+    );
+  return (
+    <div className="poster artwork plex-poster">
+      <img
+        src={src}
+        alt={`${title} poster from Plex`}
+        loading="lazy"
+        onError={() => setAvailable(false)}
+      />
+      <span>PLEX ARTWORK</span>
+    </div>
+  );
+}
+
 export default function App() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -78,6 +112,10 @@ export default function App() {
   const [demo, setDemo] = useState(false);
   const [tab, setTab] = useState('Overview');
   const [refresh, setRefresh] = useState(0);
+  const [artworkTarget, setArtworkTarget] = useState<ArtworkTarget | null>(
+    null,
+  );
+  const lookupClose = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -122,6 +160,15 @@ export default function App() {
       clearTimeout(deadline);
     };
   }, [refresh, polling.interval]);
+  useEffect(() => {
+    if (!artworkTarget) return;
+    lookupClose.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setArtworkTarget(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [artworkTarget]);
   const resources = useLiveResources();
   useEffect(() => {
     const seconds = resources.state?.sample_seconds;
@@ -164,10 +211,23 @@ export default function App() {
         state: item.state,
       }));
   const mediaCards = demo
-    ? media
+    ? media.map((item) => ({
+        ...item,
+        id: null,
+        year: null,
+        artworkUrl: null,
+        externalIds: {},
+      }))
     : (live?.recent.items ?? []).map((item) => ({
+        id: item.id,
         title: item.title,
         type: item.type.toUpperCase(),
+        year: item.year,
+        seasonNumber: item.season_number,
+        artworkUrl: item.artwork_available
+          ? `/api/artwork/${encodeURIComponent(item.id)}`
+          : null,
+        externalIds: item.external_ids,
         meta: item.year?.toString() ?? 'Year unavailable',
         style: 'city',
         word: item.title,
@@ -499,22 +559,49 @@ export default function App() {
                     <span className="muted-label">
                       {demo
                         ? 'DEMONSTRATION COLLECTION'
-                        : 'LIVE METADATA · PLACEHOLDER COVERS'}
+                        : 'LIVE METADATA · PLEX ARTWORK WHEN AVAILABLE'}
                     </span>
                   </div>
                   {mediaCards.length > 0 && (
                     <div className="media-grid">
                       {mediaCards.map((m, index) => (
                         <article key={`${m.title}-${index}`}>
-                          <div className={`poster artwork ${m.style}`}>
-                            <span>{m.type}</span>
-                            <strong>{m.word}</strong>
-                            <small>
-                              {demo ? 'PLEXSCOPE DEMO' : 'ARTWORK NOT LOADED'}
-                            </small>
-                          </div>
+                          {m.artworkUrl ? (
+                            <PlexPoster src={m.artworkUrl} title={m.title} />
+                          ) : demo ? (
+                            <div className={`poster artwork ${m.style}`}>
+                              <span>{m.type}</span>
+                              <strong>{m.word}</strong>
+                              <small>PLEXSCOPE DEMO</small>
+                            </div>
+                          ) : (
+                            <div className="poster artwork poster-unavailable">
+                              <span>{m.type}</span>
+                              <strong>Artwork unavailable</strong>
+                            </div>
+                          )}
                           <h3>{m.title}</h3>
                           <p>{m.meta}</p>
+                          {!demo &&
+                            online &&
+                            (m.type === 'MOVIE' ||
+                              m.type === 'SHOW' ||
+                              m.type === 'SEASON') && (
+                              <button
+                                className="artwork-link-button"
+                                onClick={() =>
+                                  setArtworkTarget({
+                                    title: m.title,
+                                    year: m.year,
+                                    type: m.type.toLowerCase(),
+                                    seasonNumber: m.seasonNumber ?? null,
+                                    externalIds: m.externalIds,
+                                  })
+                                }
+                              >
+                                Find artwork
+                              </button>
+                            )}
                         </article>
                       ))}
                     </div>
@@ -547,6 +634,78 @@ export default function App() {
           </footer>
         </div>
       </main>
+      {artworkTarget && (
+        <div
+          className="artwork-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setArtworkTarget(null);
+          }}
+        >
+          <section
+            className="artwork-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="artwork-dialog-title"
+          >
+            <button
+              ref={lookupClose}
+              className="artwork-dialog-close"
+              aria-label="Close artwork lookup"
+              onClick={() => setArtworkTarget(null)}
+            >
+              ×
+            </button>
+            <div className="eyebrow">READ-ONLY ARTWORK LOOKUP</div>
+            <h2 id="artwork-dialog-title">Find artwork</h2>
+            <p className="artwork-target-title">{artworkTarget.title}</p>
+            <p className="artwork-target-meta">
+              {artworkTarget.type === 'season' &&
+              artworkTarget.seasonNumber !== null
+                ? `TV season ${artworkTarget.seasonNumber}`
+                : artworkTarget.type === 'show'
+                  ? 'TV series'
+                  : 'Movie'}
+              {artworkTarget.year
+                ? ` · ${artworkTarget.year}`
+                : ' · Year unavailable'}
+            </p>
+            {Object.keys(artworkTarget.externalIds).length > 0 && (
+              <p className="artwork-target-ids">
+                Plex IDs:{' '}
+                {Object.entries(artworkTarget.externalIds)
+                  .map(([provider, id]) => `${provider.toUpperCase()} ${id}`)
+                  .join(' · ')}
+              </p>
+            )}
+            <p className="artwork-dialog-help">
+              Use the title, year and media type above to confirm the right
+              remake or series. Provider pages open separately; PlexScope does
+              not download or apply artwork.
+            </p>
+            <div className="artwork-provider-links">
+              <a
+                href="https://movieposterdb.com/search"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                MoviePosterDB <span aria-hidden="true">↗</span>
+              </a>
+              <a
+                href="https://theposterdb.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                The Poster Database <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <p className="artwork-attribution">
+              Current poster, when shown, is served privately from your Plex
+              server. Provider sites are optional and may not offer season
+              artwork for every title.
+            </p>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
