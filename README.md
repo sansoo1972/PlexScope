@@ -13,7 +13,7 @@ Created by **[SanSooo1972](https://github.com/sansoo1972/PlexScope)**. Release d
 - Active playback sessions: title, user, player, playback state and progress.
 - Direct Play, Direct Stream and Transcoding indicators when Plex provides enough information; unknown decisions remain unknown.
 - Library summaries and counts, plus recently added metadata from across your libraries.
-- Current Plex poster artwork for recently added movies, series and seasons, delivered through a bounded same-origin proxy that keeps the Plex token server-side.
+- Current Plex poster artwork for recently added movies, series and seasons, displayed in portrait cards without cropping and delivered through a bounded same-origin proxy that keeps the Plex token server-side.
 - Read-only artwork lookup links with title, year and media type context for manual searches on MoviePosterDB and The Poster Database.
 - **Plex-only CPU and RAM:** the local Plex Media Server process and its observed child processes, including transcoders and scanners.
 - Optional whole-machine CPU, RAM, root-disk usage and cumulative network counters, presented separately as smaller context.
@@ -185,7 +185,7 @@ Playback mode uses the transcode session's audio/video decisions. Audio transcod
 
 ### Artwork lookup
 
-Recently added movie, series and season cards show the artwork selected in Plex when Plex provides a valid poster path. Images are fetched by a same-origin endpoint that accepts only recently listed Plex rating keys, validates the Plex metadata thumb path, disables redirects, restricts image types and caps responses at 5 MiB. Plex tokens and Plex URLs are never returned to the browser. An unavailable poster leaves the title and metadata usable.
+Recently added movie, series and season cards show the artwork selected in Plex when Plex provides a valid poster path. Poster cards use a 2:3 portrait frame and fit the complete image inside it, preserving the full poster even when its proportions differ. Images are fetched by a same-origin endpoint that accepts only recently listed Plex rating keys, validates the Plex metadata thumb path, disables redirects, restricts image types and caps responses at 5 MiB. Plex tokens and Plex URLs are never returned to the browser. An unavailable poster leaves the title and metadata usable.
 
 **Find artwork** opens manual links to MoviePosterDB and The Poster Database with the exact title, year and movie/series/season context displayed in PlexScope. The providers are optional. MoviePosterDB documents a separate Data API that requires an API key; this app does not call it. No public TPDb search API was verified, so PlexScope does not scrape either provider or claim to show search results. External artwork is not previewed, downloaded, cached or applied to Plex. Season link-outs are available when Plex exposes a recently added season item; provider season coverage can vary.
 

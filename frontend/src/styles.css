@@ -635,7 +635,9 @@ h3 {
     linear-gradient(145deg, #79918e, #1e363a);
 }
 .poster {
-  height: 200px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
   border-radius: 7px;
   padding: 16px;
   display: flex;
@@ -671,7 +673,7 @@ h3 {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .plex-poster > span {
   z-index: 1;
@@ -841,9 +843,6 @@ footer .status-dot {
   .content {
     padding-top: 45px;
   }
-  .poster {
-    height: 245px;
-  }
 }
 @media (max-width: 1150px) {
   .sidebar {
@@ -882,9 +881,6 @@ footer .status-dot {
   }
   .session-grid {
     grid-template-columns: 1fr;
-  }
-  .poster {
-    height: 180px;
   }
   .poster > strong {
     font-size: 20px;
@@ -938,9 +934,6 @@ footer .status-dot {
   }
   .media-grid {
     grid-template-columns: repeat(2, 1fr);
-  }
-  .poster {
-    height: 220px;
   }
   .content {
     padding: 24px 20px;
@@ -1045,9 +1038,6 @@ footer .status-dot {
   }
   .chart-footer .demo-caption {
     display: none;
-  }
-  .poster {
-    height: 187px;
   }
   .poster > strong {
     font-size: 19px;
