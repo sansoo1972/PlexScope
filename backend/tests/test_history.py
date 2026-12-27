@@ -109,7 +109,7 @@ def test_background_collection_ws_reconnect_and_origin(tmp_path,monkeypatch):
 
 def test_disabled_history_does_not_create_database(tmp_path):
     path=tmp_path/'no.sqlite3'
-    with TestClient(create_app(Settings(_env_file=None, resource_database=path)),base_url='http://localhost') as client:
+    with TestClient(create_app(Settings(_env_file=None, resource_database=path, viewing_history_enabled=False)),base_url='http://localhost') as client:
         assert client.get('/api/resources/current').status_code==503
     assert not path.exists()
 

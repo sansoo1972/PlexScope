@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     poll_interval_seconds: int = Field(default=60, ge=5, le=300)
     polling_config_file: Path = Path(__file__).resolve().parents[2] / "data" / "polling.json"
     resource_history_enabled: bool = True
+    viewing_history_enabled: bool = True
     resource_sample_seconds: float = Field(default=60, ge=1, le=300)
     resource_retention_days: int = Field(default=7, ge=1, le=90)
     resource_database: Path = Path(__file__).resolve().parents[2] / "data" / "resources.sqlite3"

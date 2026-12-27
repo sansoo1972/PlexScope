@@ -2,6 +2,15 @@
 
 Changes are grouped by release. PlexScope uses semantic versioning; 0.1.0 is the initial read-only release.
 
+## Unreleased
+
+### Added
+
+- Ranked per-user movie and TV viewing history with period/media filters, recent play profiles, expandable repeat-watch dates and Plex poster artwork (issue #3).
+- Graphite-and-amber browser favicon served at `/favicon.ico` and included in the Vite build (issue #5).
+- Local SQLite playback observation that records only advancing media positions, keeps unknown Plex history duration/completion unknown, deduplicates Plex events and reports history coverage and partial states.
+- Bounded history/profile queries and regression tests for account identity, duplicate events, periods, media filters, playback gaps, pause, completion, server changes and ranking ties.
+
 ## 0.2.0 — 2026-12-24
 
 ### Added
@@ -45,7 +54,7 @@ Changes are grouped by release. PlexScope uses semantic versioning; 0.1.0 is the
 ### Known limitations
 
 - No authenticated artwork proxy; real metadata uses explicitly labeled placeholder covers.
-- No persisted history, SQLite database, live historical charts, WebSocket delivery, multi-server support, application login, management actions or Docker packaging.
+- No multi-server support, application login, management actions or Docker packaging.
 - Plex process metrics require a visible local server process tree. Detached/short-lived workers may not be attributed, and RSS shared pages can be counted more than once.
 - Linux/Windows and the full Python/architecture matrix are not fully validated. Browser visual/mobile verification remains incomplete; screenshots are deferred.
 - Upstream httpx deprecation and Zod annotation warnings remain non-failing.

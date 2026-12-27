@@ -65,4 +65,4 @@ def test_v1_database_migrates_without_losing_local_data(tmp_path):
     points=repo.history('target','server',300,2,7,110).points
     assert len(points)==1 and points[0].source=='plexscope'
     with repo.connect() as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0]==2
+            assert db.execute('PRAGMA user_version').fetchone()[0]==3

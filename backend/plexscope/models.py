@@ -119,3 +119,68 @@ class ResourceHistory(BaseModel):
     retention_days: int
     first_recorded_at: datetime | None
     server_id: str | None
+
+
+class PlaybackEvent(BaseModel):
+    event_id: str
+    item_id: str
+    rating_key: str
+    title: str
+    year: int | None
+    media_type: Literal["movie", "tv"]
+    episode_title: str | None = None
+    viewed_at: datetime
+    completion: Literal["completed", "partial", "unknown"]
+    observed_seconds: float | None = Field(default=None, ge=0)
+    source: Literal["plex_history", "plexscope", "combined"]
+
+
+class PlaybackUserSummary(BaseModel):
+    user_id: str
+    display_name: str
+    observed_watch_seconds: float
+    observed_event_count: int
+    recorded_events: int
+    completed_plays: int
+    unique_titles: int
+    last_activity: datetime | None
+
+
+class PlaybackTitleSummary(BaseModel):
+    item_id: str
+    rating_key: str
+    title: str
+    year: int | None
+    media_type: Literal["movie", "tv"]
+    completed_plays: int
+    repeat_plays: int
+    observed_watch_seconds: float
+    first_watched_at: datetime
+    last_watched_at: datetime
+    watch_dates: list[datetime]
+
+
+class ViewingHistory(BaseModel):
+    status: Literal["pending", "available", "partial", "unavailable", "disabled"]
+    message: str
+    period: Literal["7d", "30d", "365d", "all"]
+    media_filter: Literal["movies", "tv", "both"]
+    sort_by: Literal["watch_time", "completed_plays", "unique_titles"]
+    coverage_start: datetime | None
+    coverage_complete: bool | None
+    last_synced_at: datetime | None
+    observed_interval_seconds: float
+    users: list[PlaybackUserSummary]
+
+
+class PlaybackUserProfile(BaseModel):
+    status: Literal["pending", "available", "partial", "unavailable", "disabled"]
+    message: str
+    user_id: str
+    display_name: str
+    period: Literal["7d", "30d", "365d", "all"]
+    media_filter: Literal["movies", "tv", "both"]
+    coverage_start: datetime | None
+    coverage_complete: bool | None
+    recent_events: list[PlaybackEvent]
+    most_rewatched: list[PlaybackTitleSummary]
