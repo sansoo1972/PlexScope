@@ -13,7 +13,7 @@ from plexscope.plex import PlexGateway
 
 @pytest.fixture
 def settings():
-    return Settings(_env_file=None, plex_token="", collect_plex_metrics=False)
+    return Settings(_env_file=None, plex_token="", collect_plex_metrics=False, viewing_history_enabled=False)
 
 
 def test_health_is_independent_of_plex(settings):

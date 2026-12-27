@@ -19,11 +19,13 @@ Created by **[SanSooo1972](https://github.com/sansoo1972/PlexScope)**. Release d
 - Optional whole-machine CPU, RAM, root-disk usage and cumulative network counters, presented separately as smaller context.
 - Configurable automatic refresh, graceful offline states and missing-data indicators.
 - Live Plex CPU/RAM line graphs with WebSocket updates and retained SQLite resource history (issue #1).
+- Ranked movie and TV viewing history by user, with recent plays, repeat watches, period/media filters and portrait Plex artwork (issue #3).
+- Graphite-and-amber PlexScope favicon in the browser tab and built app (issue #5).
 - Responsive desktop, tablet and mobile layouts; persistent dark/light theme selection.
 - An opt-in demo preview with fictional media, sessions and a sample historical chart. Demonstration content is labeled.
 - A single local launcher: `python3 local_app.py`.
 
-**Still planned:** authenticated application login, multi-server support, playback/storage analytics, management operations and Docker packaging. Resource history and resource WebSockets are included in 0.2.0; published 0.1.0 did not include them. The demo preview uses original placeholder covers; the historical chart is demo-only.
+**Still planned:** authenticated application login, multi-server support, storage analytics, management operations and Docker packaging. Resource history and resource WebSockets are included in 0.2.0; published 0.1.0 did not include them. The demo preview uses original placeholder covers; the historical chart is demo-only.
 
 ## Requirements
 
@@ -135,6 +137,7 @@ Copy `.env.example` to `.env` in the project root. Configuration loads from that
 | `PLEXSCOPE_PLEX_PROCESS_PID` | unset | Select the Plex server root PID when multiple local server processes exist |
 | `PLEXSCOPE_COLLECT_HOST_METRICS` | `false` | Enable separate whole-machine CPU/RAM/disk/network context |
 | `PLEXSCOPE_RESOURCE_HISTORY_ENABLED` | `true` | Run the shared resource sampler and history service while the app runs |
+| `PLEXSCOPE_VIEWING_HISTORY_ENABLED` | `true` | Read Plex movie/TV play history and observe active playback for user rankings |
 | `PLEXSCOPE_RESOURCE_RETENTION_DAYS` | `7` | Retain resource samples for 1–90 days |
 | `PLEXSCOPE_RESOURCE_DATABASE` | project-root `data/resources.sqlite3` | Local SQLite history file; default runtime data is excluded from Git |
 
@@ -213,6 +216,12 @@ On startup after a successful connection, PlexScope calls the documented `PlexSe
 
 **Coverage is determined by Plex, not by the selected graph window.** A local check returned 28 five-second records covering about 2¼ minutes. Another server/version may expose a different interval or no records. Selecting one hour does not imply an hour of prior samples exists. The UI reports actual retained coverage and backfill availability. If Plex denies resource statistics, returns no usable readings, or history storage fails, local collection continues. No diagnostic log files are downloaded or parsed by the app.
 
+## Viewing history
+
+The **Viewing history** page ranks Plex users by watch time observed by PlexScope, locally confirmed completed plays, or unique titles. Choose a 7-day, 30-day, year or all-recorded period and filter movies or TV. User profiles show recent plays and titles with repeat events; expand a repeat entry to inspect its recorded play dates. The adapter reads Plex's documented server history and system account IDs; IDs are scoped to the configured Plex server. Sessions whose Plex account cannot be matched uniquely are skipped rather than assigned to another user. SQLite schema version 3 adds playback events and live-session observation while keeping existing resource samples.
+
+Plex play-history entries do not provide reliable elapsed watch duration or a completion signal, so imported entries show those values as unknown. PlexScope estimates watched seconds only when a sampled session's media position advances within the sampling gap limit. Static paused positions, seeks and long gaps add no watch time. A locally observed event is marked completed only when its position crosses 90% of the reported duration; this threshold is a PlexScope rule. An event observed across multiple polls is recorded when that session closes. History import is capped at 10,000 events per Plex request; the page reports partial coverage when that cap is reached. SQLite stores the records locally, and the service runs independently of open browsers. Set `PLEXSCOPE_VIEWING_HISTORY_ENABLED=false` to turn it off.
+
 Imported data is labeled **Plex-reported server statistics**; locally sampled data is labeled **PlexScope local process tree**. Plex's reported process scope and CPU accounting must not be assumed identical to our locally measured process-tree scope. CPU percentages from Plex are shown as reported, not renormalized using this machine's core count. The graph breaks at source changes instead of silently joining different definitions.
 
 Plex supplies historical RAM as a percentage, without a historical byte total or USS/RSS basis. The RAM graph defaults to **% of physical RAM**, allowing imported readings to be shown. Select **MiB · local measurements only** for byte-based history. No old byte totals are estimated from current system RAM. Primary current-value RAM cards still use local USS/RSS measurements.
@@ -241,7 +250,7 @@ To disable this background/history service, set `PLEXSCOPE_RESOURCE_HISTORY_ENAB
 | Multiple local Plex servers | Set `PLEXSCOPE_PLEX_PROCESS_PID` to the intended Plex Media Server root; update it after a PID-changing restart |
 | Whole-machine values are unavailable | They are disabled by default; enable `PLEXSCOPE_COLLECT_HOST_METRICS` if wanted |
 | Activity looks fictional | Turn off **Preview demo** |
-| No real covers or streaming-history chart | Authenticated artwork and playback analytics remain planned; the separate CPU/RAM history graph is live |
+| Poster art unavailable | Check the Plex connection and verify that the item still has artwork; poster requests are proxied from Plex |
 | Saved resource history unavailable | Check local database directory permissions; buffered/live data may still update |
 | No resource history after restarting | Use the same database path; check that history is enabled and storage is available |
 | Refresh does not immediately change a value | Clients share the configured polling cache; Refresh status does not bypass its interval |
@@ -342,6 +351,7 @@ frontend/
   src/
     api.ts                   runtime-validated API client
     App.tsx                  dashboard navigation and update lifecycle
+    ViewingHistory.tsx       ranked users and bounded playback profiles
     ResourceHistory.tsx      live CPU/RAM charts and retained time windows
     useLiveResources.ts      WebSocket reconnect and polling fallback
     ResourceMetrics.tsx      Plex resource views and smaller host context
@@ -354,13 +364,13 @@ frontend/
 
 FastAPI routes delegate to a service and external adapters. PlexAPI is synchronous, so request work runs in FastAPI's worker thread pool. A lock and a shared cache coalesce browsers into one collection cycle per configured interval. Use one Uvicorn worker for this foundation; multiple workers would have independent caches. Library collection has a ten-second soft budget; an in-flight request can finish after it. This initial collector supports up to 100 libraries.
 
-The stack uses Python/FastAPI/Pydantic/PlexAPI/psutil and React/TypeScript/Vite/Tailwind/Recharts, with Zod validating browser responses. SQLite resource history is implemented behind a repository layer; playback history remains planned. An ORM, external database, task queue and Redis are unnecessary at this stage. Metadata uses bounded HTTP polling; resource updates use WebSockets with polling fallback. Python dependency ranges are bounded but not fully locked for deployment.
+The stack uses Python/FastAPI/Pydantic/PlexAPI/psutil and React/TypeScript/Vite/Tailwind/Recharts, with Zod validating browser responses. Resource and playback history use the versioned local SQLite repository layer. An ORM, external database, task queue and Redis are unnecessary at this stage. Metadata uses bounded HTTP polling; resource updates use WebSockets with polling fallback. Python dependency ranges are bounded but not fully locked for deployment.
 
 Integration follows the documented [PlexAPI server](https://python-plexapi.readthedocs.io/en/latest/modules/server.html) and [library](https://python-plexapi.readthedocs.io/en/latest/modules/library.html) methods. Process resource semantics follow [psutil](https://psutil.io/api/). No undocumented Plex HTTP endpoint is hard-coded.
 
 ## Release validation and limitations
 
-The published 0.1.0 baseline had 60 backend tests and 11 frontend tests. Version 0.2.0 has **93 backend tests and 21 frontend tests**, plus TypeScript checking and a production build. Validation was performed on macOS ARM64 with Python 3.14 and Node 26. The source parses on Python 3.11; full Python/OS/architecture matrix testing is pending.
+The published 0.1.0 baseline had 60 backend tests and 11 frontend tests. Version 0.2.0 had **93 backend tests and 21 frontend tests**. This branch has **114 backend tests and 21 frontend tests**, plus TypeScript checking and a production build. Validation was performed on macOS ARM64 with Python 3.14 and Node 26. The source parses on Python 3.11; full Python/OS/architecture matrix testing is pending.
 
 Read-only integration checks against a local Plex server verified identity, library counts, recently added metadata and separate process/whole-machine resource fields through the frontend schema. No active playback was available during the live check; playback classification is covered by mocked sessions. Automated browser visual/mobile verification remains incomplete. Screenshots are deferred for this release.
 
@@ -371,7 +381,7 @@ The current Python test stack emits an upstream httpx deprecation warning; the t
 | Phase | Planned work |
 | --- | --- |
 | Remaining Phase 1 | Authenticated artwork proxy, broader WebSocket snapshots, application authentication, reviewed LAN deployment and broader platform testing |
-| Phase 2 | Playback history and further resource analytics, user consumption and peak-period analytics, transcoding statistics, format/storage trends and multiple servers |
+| Phase 2 | User consumption and peak-period analytics, transcoding statistics, format/storage trends and multiple servers |
 | Phase 3 | Authenticated library scans, notifications, maintenance, alerts, exports and Docker packaging |
 
 When contributing, follow [AGENTS.md](AGENTS.md), keep credentials out of fixtures and screenshots, preserve the distinction between Plex-only and whole-machine measurements, and run the checks above. Report only features implemented in the current version as available.

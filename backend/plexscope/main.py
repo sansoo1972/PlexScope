@@ -5,18 +5,22 @@ import asyncio
 import logging
 import sqlite3
 import re
+from time import time
+from typing import Literal
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .config import Settings
-from .models import Connection, Snapshot, ResourceHistory, ResourceState
+from .models import Connection, Snapshot, ResourceHistory, ResourceState, ViewingHistory, PlaybackUserProfile
 from .history import HistoryRepository
 from .monitor import ResourceMonitor
 from .service import DashboardService
 from .polling import PollingController, PollingPreference, PollingStatus
+from .viewing import ViewingHistoryMonitor
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,24 +32,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         service.invalidate()
         if service.monitor:
             service.monitor.schedule_changed()
+        if service.viewing_monitor:
+            service.viewing_monitor.schedule_changed()
 
     polling.changed = polling_changed
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if config.resource_history_enabled:
+        repository = None
+        if config.resource_history_enabled or config.viewing_history_enabled:
             try:
                 repository = HistoryRepository(config.resource_database)
             except (OSError, sqlite3.Error, RuntimeError):
-                logging.getLogger('plexscope').warning('{"event":"resource_history_storage_unavailable"}')
+                logging.getLogger('plexscope').warning('{"event":"history_storage_unavailable"}')
                 repository = None
+        if config.resource_history_enabled:
             service.monitor = ResourceMonitor(config, repository)
             service.monitor.start()
+        if config.viewing_history_enabled:
+            service.viewing_monitor = ViewingHistoryMonitor(config, repository)
+            service.viewing_monitor.start()
         try:
             yield
         finally:
             if service.monitor:
                 await asyncio.to_thread(service.monitor.stop)
                 service.monitor = None
+            if service.viewing_monitor:
+                await asyncio.to_thread(service.viewing_monitor.stop)
+                service.viewing_monitor = None
 
     app = FastAPI(lifespan=lifespan, title="PlexScope", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     # Reject arbitrary Host headers (including DNS rebinding to localhost).
@@ -65,6 +79,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> FileResponse:
+        asset = Path(__file__).resolve().parents[2] / "frontend" / "public" / "favicon.ico"
+        return FileResponse(asset, media_type="image/x-icon")
+
     @app.get("/api/plex/connection", response_model=Connection)
     def connection() -> Connection:
         return service.snapshot().connection
@@ -73,13 +92,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def dashboard() -> Snapshot:
         return service.snapshot()
 
+    def viewing_monitor() -> ViewingHistoryMonitor:
+        if not service.viewing_monitor or not service.viewing_monitor.repository:
+            raise HTTPException(status_code=503, detail="Viewing history is disabled or local history storage is unavailable.")
+        return service.viewing_monitor
+
+    @app.get("/api/viewing-history", response_model=ViewingHistory)
+    def viewing_history(period: Literal['7d','30d','365d','all'] = '30d',
+                        media_filter: Literal['movies','tv','both'] = 'both',
+                        sort_by: Literal['watch_time','completed_plays','unique_titles'] = 'watch_time') -> ViewingHistory:
+        monitor = viewing_monitor()
+        result = monitor.repository.viewing_leaderboard(monitor.target, monitor.server_id, period,
+            media_filter, sort_by, time()).copy()
+        result.update(monitor.status())
+        result['observed_interval_seconds'] = config.poll_seconds
+        return ViewingHistory.model_validate(result)
+
+    @app.get("/api/viewing-history/users/{user_id}", response_model=PlaybackUserProfile)
+    def viewing_user_profile(user_id: str, period: Literal['7d','30d','365d','all'] = '30d',
+                             media_filter: Literal['movies','tv','both'] = 'both') -> PlaybackUserProfile:
+        if not re.fullmatch(r'[0-9]{1,20}', user_id):
+            raise HTTPException(status_code=404, detail="Viewing history is unavailable for this user.")
+        monitor = viewing_monitor()
+        result = monitor.repository.playback_profile(monitor.target, monitor.server_id, user_id,
+            period, media_filter, time()).copy()
+        result.update(monitor.status())
+        return PlaybackUserProfile.model_validate(result)
+
     @app.get("/api/artwork/{rating_key}")
     def artwork(rating_key: str) -> Response:
         if not re.fullmatch(r"[0-9]{1,20}", rating_key):
             raise HTTPException(status_code=404, detail="Artwork is unavailable.")
         snapshot = service.snapshot()
         item = next((entry for entry in snapshot.recent.items if entry.id == rating_key), None)
-        if snapshot.connection.status != "online" or item is None or not item.artwork_available:
+        recent_allowed = item is not None and item.artwork_available
+        monitor = service.viewing_monitor
+        history_allowed = bool(monitor and monitor.repository and isinstance(monitor.server_id, str)
+            and monitor.server_id == snapshot.connection.identifier
+            and monitor.repository.playback_rating_key_allowed(monitor.target, monitor.server_id, rating_key))
+        if snapshot.connection.status != "online" or not (recent_allowed or history_allowed):
             raise HTTPException(status_code=404, detail="Artwork is unavailable.")
         result = service.gateway.artwork(rating_key)
         if result is None:

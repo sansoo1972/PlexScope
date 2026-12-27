@@ -115,3 +115,94 @@ export const resourceHistorySchema = z.object({
 export type ResourceSample = z.infer<typeof resourceSampleSchema>;
 export type ResourceState = z.infer<typeof resourceStateSchema>;
 export type ResourceHistory = z.infer<typeof resourceHistorySchema>;
+
+const viewingPeriod = z.enum(['7d', '30d', '365d', 'all']);
+const viewingMediaFilter = z.enum(['movies', 'tv', 'both']);
+const viewingSort = z.enum(['watch_time', 'completed_plays', 'unique_titles']);
+const playbackEvent = z.object({
+  event_id: z.string(),
+  item_id: z.string(),
+  rating_key: z.string(),
+  title: z.string(),
+  year: z.number().int().nullable(),
+  media_type: z.enum(['movie', 'tv']),
+  episode_title: z.string().nullable(),
+  viewed_at: z.string().datetime(),
+  completion: z.enum(['completed', 'partial', 'unknown']),
+  observed_seconds: z.number().nonnegative().nullable(),
+  source: z.enum(['plex_history', 'plexscope', 'combined']),
+});
+const playbackTitle = z.object({
+  item_id: z.string(),
+  rating_key: z.string(),
+  title: z.string(),
+  year: z.number().int().nullable(),
+  media_type: z.enum(['movie', 'tv']),
+  completed_plays: z.number().int().nonnegative(),
+  repeat_plays: z.number().int().nonnegative(),
+  observed_watch_seconds: z.number().nonnegative(),
+  first_watched_at: z.string().datetime(),
+  last_watched_at: z.string().datetime(),
+  watch_dates: z.array(z.string().datetime()),
+});
+const viewingStatus = z.object({
+  status: z.enum(['pending', 'available', 'partial', 'unavailable', 'disabled']),
+  message: z.string(),
+  period: viewingPeriod,
+  media_filter: viewingMediaFilter,
+  coverage_start: z.string().datetime().nullable(),
+  coverage_complete: z.boolean().nullable(),
+  last_synced_at: z.string().datetime().nullable(),
+});
+export const viewingHistorySchema = viewingStatus.extend({
+  sort_by: viewingSort,
+  observed_interval_seconds: z.number().nonnegative(),
+  users: z.array(z.object({
+    user_id: z.string(),
+    display_name: z.string(),
+    observed_watch_seconds: z.number().nonnegative(),
+    observed_event_count: z.number().int().nonnegative(),
+    recorded_events: z.number().int().nonnegative(),
+    completed_plays: z.number().int().nonnegative(),
+    unique_titles: z.number().int().nonnegative(),
+    last_activity: z.string().datetime().nullable(),
+  })),
+});
+export const playbackUserProfileSchema = viewingStatus.extend({
+  user_id: z.string(),
+  display_name: z.string(),
+  recent_events: z.array(playbackEvent),
+  most_rewatched: z.array(playbackTitle),
+});
+export type ViewingHistory = z.infer<typeof viewingHistorySchema>;
+export type PlaybackUserProfile = z.infer<typeof playbackUserProfileSchema>;
+
+export async function fetchViewingHistory(
+  period: string,
+  media: string,
+  sort: string,
+  signal: AbortSignal,
+): Promise<ViewingHistory> {
+  const query = new URLSearchParams({ period, media_filter: media, sort_by: sort });
+  const response = await fetch(`/api/viewing-history?${query}`, {
+    signal,
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Viewing history unavailable');
+  return viewingHistorySchema.parse(await response.json());
+}
+
+export async function fetchViewingProfile(
+  userId: string,
+  period: string,
+  media: string,
+  signal: AbortSignal,
+): Promise<PlaybackUserProfile> {
+  const query = new URLSearchParams({ period, media_filter: media });
+  const response = await fetch(
+    `/api/viewing-history/users/${encodeURIComponent(userId)}?${query}`,
+    { signal, cache: 'no-store' },
+  );
+  if (!response.ok) throw new Error('Viewing history profile unavailable');
+  return playbackUserProfileSchema.parse(await response.json());
+}

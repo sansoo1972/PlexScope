@@ -19,6 +19,10 @@ _ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 _MAX_ARTWORK_BYTES = 5 * 1024 * 1024
 
 
+def nonnegative_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 class PlexGateway:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -28,6 +32,111 @@ class PlexGateway:
 
     def collect(self) -> PlexData:
         return self._read(include_collections=True)
+
+    def viewing_data(self, mindate: datetime | None, limit: int) -> dict[str, Any] | None:
+        """Read bounded Plex play history and current movie/TV sessions."""
+        if not self.settings.plex_token.get_secret_value().strip():
+            return None
+        try:
+            with Session() as session:
+                session.max_redirects = 0
+                server = PlexServer(self.settings.plex_url, token=self.settings.plex_token.get_secret_value(),
+                                    timeout=self.settings.plex_timeout_seconds, session=session)
+                server_id = server.machineIdentifier
+                if not isinstance(server_id, str) or not server_id:
+                    return None
+                try:
+                    accounts = server.systemAccounts()
+                    names = {account.id: str(account.name) for account in accounts
+                             if isinstance(getattr(account, 'id', None), int) and isinstance(getattr(account, 'name', None), str)}
+                except Exception:
+                    names = {}
+                events: list[dict[str, object]] = []
+                history_available = True
+                history_rows = 0
+                try:
+                    for item in server.history(maxresults=limit, mindate=mindate):
+                        history_rows += 1
+                        account_id = getattr(item, 'accountID', None)
+                        viewed_at = getattr(item, 'viewedAt', None)
+                        rating_key = getattr(item, 'ratingKey', None)
+                        item_type = getattr(item, 'type', None)
+                        title = getattr(item, 'title', None)
+                        if (not isinstance(account_id, int) or not isinstance(viewed_at, datetime)
+                                or rating_key is None or not isinstance(title, str) or item_type not in {'movie', 'episode'}):
+                            continue
+                        viewed_at = (viewed_at.replace(tzinfo=timezone.utc) if viewed_at.tzinfo is None
+                                     else viewed_at.astimezone(timezone.utc))
+                        item_id = str(rating_key)
+                        media_type = 'movie' if item_type == 'movie' else 'tv'
+                        event_title = title
+                        year = getattr(item, 'year', None)
+                        episode_title = None
+                        if item_type == 'episode':
+                            show_key = getattr(item, 'grandparentRatingKey', None)
+                            show_title = getattr(item, 'grandparentTitle', None)
+                            if show_key is not None and isinstance(show_title, str):
+                                item_id, event_title = str(show_key), show_title
+                            year = getattr(item, 'grandparentYear', None) or year
+                            episode_title = title
+                        events.append({
+                            'history_key': getattr(item, 'historyKey', None),
+                            'user_id': str(account_id), 'display_name': names.get(account_id, 'Plex user'),
+                            'item_id': item_id, 'rating_key': str(rating_key), 'title': event_title,
+                            'year': year if isinstance(year, int) and 1800 <= year <= 3000 else None,
+                            'media_type': media_type, 'episode_title': episode_title,
+                            'viewed_at': viewed_at.timestamp(),
+                        })
+                except Exception:
+                    history_available = False
+                    logger.warning('{"event":"plex_play_history_unavailable"}')
+                sessions: list[dict[str, object]] | None = []
+                try:
+                    account_names: dict[str, list[tuple[int, str]]] = {}
+                    for account_id, name in names.items():
+                        account_names.setdefault(name.casefold(), []).append((account_id, name))
+                    for item in server.sessions():
+                        item_type = getattr(item, 'type', None)
+                        if item_type not in {'movie', 'episode'}:
+                            continue
+                        names_in_session = getattr(item, 'usernames', [])
+                        matched = account_names.get(names_in_session[0].casefold(), []) if names_in_session else []
+                        if len(matched) != 1:
+                            continue
+                        account_id, display_name = matched[0]
+                        rating_key = getattr(item, 'ratingKey', None)
+                        title = getattr(item, 'title', None)
+                        session_key = getattr(item, 'sessionKey', None)
+                        if rating_key is None or not isinstance(title, str) or session_key is None:
+                            continue
+                        media_type = 'movie' if item_type == 'movie' else 'tv'
+                        item_id, event_title, episode_title = str(rating_key), title, None
+                        year = getattr(item, 'year', None)
+                        if item_type == 'episode':
+                            show_key = getattr(item, 'grandparentRatingKey', None)
+                            show_title = getattr(item, 'grandparentTitle', None)
+                            if show_key is not None and isinstance(show_title, str):
+                                item_id, event_title = str(show_key), show_title
+                            year = getattr(item, 'grandparentYear', None) or year
+                            episode_title = title
+                        player = getattr(item, 'player', None)
+                        sessions.append({
+                            'session_key': str(session_key), 'user_id': str(account_id), 'display_name': display_name,
+                            'item_id': item_id, 'rating_key': str(rating_key), 'title': event_title,
+                            'year': year if isinstance(year, int) and 1800 <= year <= 3000 else None,
+                            'media_type': media_type, 'episode_title': episode_title,
+                            'state': getattr(player, 'state', 'unknown') or 'unknown',
+                            'view_offset_ms': nonnegative_int(getattr(item, 'viewOffset', None)),
+                            'duration_ms': nonnegative_int(getattr(item, 'duration', None)),
+                        })
+                except Exception:
+                    sessions = None
+                    logger.warning('{"event":"plex_active_sessions_unavailable"}')
+                return {'server_id': server_id, 'events': events, 'history_available': history_available,
+                        'history_truncated': history_rows >= limit, 'sessions': sessions}
+        except Exception:
+            logger.warning('{"event":"plex_viewing_data_unavailable"}')
+            return None
 
     def artwork(self, rating_key: str) -> tuple[bytes, str] | None:
         """Read one validated Plex poster without returning a tokenized URL."""

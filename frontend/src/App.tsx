@@ -14,6 +14,7 @@ import {
 
 const ResourceHistory = lazy(() => import('./ResourceHistory'));
 const DemoChart = lazy(() => import('./DemoChart'));
+const ViewingHistoryView = lazy(() => import('./ViewingHistory'));
 const demoSessions = [
   {
     title: 'The quiet frontier',
@@ -249,6 +250,7 @@ export default function App() {
           {[
             ['Overview', '▦'],
             ['Activity', '◷'],
+            ['Viewing history', '▣'],
             ['Libraries', '▤'],
             ['System', '◉'],
           ].map(([name, icon]) => (
@@ -362,7 +364,11 @@ export default function App() {
               <ResourceHistory {...resources} />
             </Suspense>
           )}
-          {tab === 'System' ? (
+          {tab === 'Viewing history' ? (
+            <Suspense fallback={<p>Loading viewing history…</p>}>
+              <ViewingHistoryView />
+            </Suspense>
+          ) : tab === 'System' ? (
             <>
               <PlexResources metrics={plexResources} />
               <HostContext host={host} expanded />

@@ -17,6 +17,7 @@ class DashboardService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.monitor: ResourceMonitor | None = None
+        self.viewing_monitor = None
         self.gateway = PlexGateway(settings)
         self._lock = Lock()
         self._snapshot: Snapshot | None = None
